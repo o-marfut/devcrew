@@ -86,8 +86,9 @@ export class LinkStore {
       });
     }
 
+    const now = this.#now();
     const { expiresAt } = optsResult.data;
-    if (expiresAt !== undefined && expiresAt.getTime() <= this.#now().getTime()) {
+    if (expiresAt !== undefined && expiresAt.getTime() <= now.getTime()) {
       throw new ValidationError("Invalid link options", ["expiresAt: must be in the future"]);
     }
 
@@ -99,7 +100,7 @@ export class LinkStore {
     const link: Link = Object.freeze({
       code,
       url: urlResult.data,
-      createdAt: this.#now().toISOString(),
+      createdAt: now.toISOString(),
       ...(expiresAt !== undefined && { expiresAt: expiresAt.toISOString() }),
     });
     this.#links.set(code, link);
@@ -145,7 +146,10 @@ export function createLink(url: string, opts?: CreateLinkOptions): Link {
   return defaultStore.create(url, opts);
 }
 
-/** Returns the link for `code`; throws LinkNotFoundError if there is none. */
+/**
+ * Returns the link for `code`; throws LinkNotFoundError if there is none and
+ * LinkExpiredError once its expiresAt is reached.
+ */
 export function resolveLink(code: string): Link {
   return defaultStore.resolve(code);
 }
