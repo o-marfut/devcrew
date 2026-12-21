@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { z } from "zod";
-import { InvalidUrlError, LinkNotFoundError, ValidationError } from "./errors.js";
+import { InvalidUrlError, LinkExpiredError, LinkNotFoundError, ValidationError } from "./errors.js";
 
 export const CODE_LENGTH = 7;
 const CODE_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -10,18 +10,25 @@ const urlSchema = z.url({ protocol: /^https?$/ });
 const codeSchema = z
   .string()
   .regex(/^[a-zA-Z0-9]{7}$/, `Code must be ${CODE_LENGTH} characters [a-zA-Z0-9]`);
-const createOptionsSchema = z.strictObject({ code: codeSchema.optional() });
+const createOptionsSchema = z.strictObject({
+  code: codeSchema.optional(),
+  expiresAt: z.date().optional(),
+});
 
 export interface Link {
   readonly code: string;
   readonly url: string;
   /** ISO 8601 timestamp. */
   readonly createdAt: string;
+  /** ISO 8601 timestamp; the link is expired once the clock reaches it. */
+  readonly expiresAt?: string;
 }
 
 export interface CreateLinkOptions {
   /** Custom code instead of a generated one. */
   code?: string;
+  /** Moment the link stops resolving; must be in the future. */
+  expiresAt?: Date;
 }
 
 export interface LinkStoreOptions {
@@ -79,6 +86,11 @@ export class LinkStore {
       });
     }
 
+    const { expiresAt } = optsResult.data;
+    if (expiresAt !== undefined && expiresAt.getTime() <= this.#now().getTime()) {
+      throw new ValidationError("Invalid link options", ["expiresAt: must be in the future"]);
+    }
+
     const code = optsResult.data.code ?? this.#uniqueCode();
     if (this.#links.has(code)) {
       throw new ValidationError(`Code "${code}" is already in use`, [`code: already in use`]);
@@ -88,6 +100,7 @@ export class LinkStore {
       code,
       url: urlResult.data,
       createdAt: this.#now().toISOString(),
+      ...(expiresAt !== undefined && { expiresAt: expiresAt.toISOString() }),
     });
     this.#links.set(code, link);
     return link;
@@ -96,6 +109,9 @@ export class LinkStore {
   resolve(code: string): Link {
     const link = this.#links.get(parseCode(code));
     if (!link) throw new LinkNotFoundError(code);
+    if (link.expiresAt !== undefined && this.#now().getTime() >= Date.parse(link.expiresAt)) {
+      throw new LinkExpiredError(link.code, link.expiresAt);
+    }
     return link;
   }
 
