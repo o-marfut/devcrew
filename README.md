@@ -47,6 +47,7 @@ import { createLink, resolveLink, listLinks, deleteLink, LinkNotFoundError } fro
 
 const link = createLink("https://example.com/docs"); // { code: "aZ3kP9q", url, createdAt }
 createLink("https://example.com", { code: "Custom1" }); // власний код: 7 символів [a-zA-Z0-9]
+createLink("https://example.com", { expiresAt: new Date(Date.now() + 3_600_000) }); // діє годину
 
 resolveLink(link.code).url; // "https://example.com/docs"
 listLinks(); // усі посилання в порядку створення
@@ -65,8 +66,11 @@ try {
 
 Усі помилки наслідують `DevcrewError` і мають стабільне поле `code`:
 
-| Клас                | `code`             | Коли                                                               |
-| ------------------- | ------------------ | ------------------------------------------------------------------ |
-| `InvalidUrlError`   | `INVALID_URL`      | URL не абсолютний або не http(s)                                   |
-| `ValidationError`   | `VALIDATION_ERROR` | Некоректний код чи опції, код уже зайнятий; деталі в полі `issues` |
-| `LinkNotFoundError` | `LINK_NOT_FOUND`   | Посилання з таким кодом немає                                      |
+| Клас                | `code`             | Коли                                                                                       |
+| ------------------- | ------------------ | ------------------------------------------------------------------------------------------ |
+| `InvalidUrlError`   | `INVALID_URL`      | URL не абсолютний або не http(s)                                                           |
+| `ValidationError`   | `VALIDATION_ERROR` | Некоректний код чи опції, `expiresAt` у минулому, код уже зайнятий; деталі в полі `issues` |
+| `LinkNotFoundError` | `LINK_NOT_FOUND`   | Посилання з таким кодом немає                                                              |
+| `LinkExpiredError`  | `LINK_EXPIRED`     | Термін дії посилання минув (`now >= expiresAt`)                                            |
+
+Прострочені посилання не видаляються автоматично: вони лишаються в `listLinks()`, а їхній код залишається зайнятим.
