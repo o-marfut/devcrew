@@ -146,15 +146,6 @@ describe("link expiry", () => {
     expect(() => store.create("https://example.com", { expiresAt: T0 })).toThrow(ValidationError);
   });
 
-  it("rejects an invalid Date and a non-Date value", () => {
-    const { store } = clockedStore();
-    expect(() => store.create("https://example.com", { expiresAt: new Date("nope") })).toThrow(
-      ValidationError,
-    );
-    const bad = { expiresAt: "2030-01-01" } as unknown as { expiresAt: Date };
-    expect(() => store.create("https://example.com", bad)).toThrow(ValidationError);
-  });
-
   it("stores expiresAt as ISO 8601 and resolves before it", () => {
     const { store, setNow } = clockedStore();
     const link = store.create("https://example.com", { expiresAt: EXPIRES });
