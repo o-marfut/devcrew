@@ -187,6 +187,75 @@ describe("link expiry", () => {
     expect(store.list()).toEqual([link]);
   });
 
+  it("accepts expiresAt one millisecond after now", () => {
+    const { store, setNow } = clockedStore();
+    const link = store.create("https://example.com", { expiresAt: new Date(T0.getTime() + 1) });
+    expect(link.expiresAt).toBe("2026-01-01T00:00:00.001Z");
+    expect(store.resolve(link.code)).toEqual(link);
+    setNow(new Date(T0.getTime() + 1));
+    expect(() => store.resolve(link.code)).toThrow(LinkExpiredError);
+  });
+
+  it.each([null, 1767225600000, "2030-01-01"])(
+    "rejects non-Date expiresAt %j with an expiresAt issue",
+    (value) => {
+      const { store } = clockedStore();
+      const opts = { expiresAt: value } as unknown as { expiresAt: Date };
+      const err = captureError(() => store.create("https://example.com", opts));
+      expect(err).toBeInstanceOf(ValidationError);
+      expect((err as ValidationError).issues[0]).toMatch(/^expiresAt: /);
+      expect(store.list()).toEqual([]);
+    },
+  );
+
+  it("rejects an invalid Date with an expiresAt issue", () => {
+    const { store } = clockedStore();
+    const err = captureError(() =>
+      store.create("https://example.com", { expiresAt: new Date("nope") }),
+    );
+    expect((err as ValidationError).issues[0]).toMatch(/^expiresAt: /);
+  });
+
+  it("does not affect links without expiresAt when the clock moves", () => {
+    const { store, setNow } = clockedStore();
+    const link = store.create("https://example.com");
+    setNow(new Date("2100-01-01T00:00:00.000Z"));
+    expect(store.resolve(link.code)).toEqual(link);
+  });
+
+  it("expires only the link whose expiresAt was reached", () => {
+    const { store, setNow } = clockedStore();
+    const soon = store.create("https://a.example", { expiresAt: EXPIRES });
+    const later = store.create("https://b.example", {
+      expiresAt: new Date("2026-01-02T00:00:00.000Z"),
+    });
+    setNow(EXPIRES);
+    expect(() => store.resolve(soon.code)).toThrow(LinkExpiredError);
+    expect(store.resolve(later.code)).toEqual(later);
+  });
+
+  it("still throws LinkNotFoundError, not LinkExpiredError, for unknown codes", () => {
+    const { store, setNow } = clockedStore();
+    store.create("https://example.com", { expiresAt: EXPIRES });
+    setNow(EXPIRES);
+    expect(() => store.resolve("Zzzzzzz")).toThrow(LinkNotFoundError);
+  });
+
+  it("keeps the code of an expired link reserved", () => {
+    const { store, setNow } = clockedStore();
+    store.create("https://a.example", { code: "Abc1234", expiresAt: EXPIRES });
+    setNow(EXPIRES);
+    expect(() => store.create("https://b.example", { code: "Abc1234" })).toThrow(/already in use/);
+  });
+
+  it("deletes an expired link without error", () => {
+    const { store, setNow } = clockedStore();
+    const link = store.create("https://example.com", { expiresAt: EXPIRES });
+    setNow(EXPIRES);
+    store.delete(link.code);
+    expect(() => store.resolve(link.code)).toThrow(LinkNotFoundError);
+  });
+
   it("omits expiresAt when not given", () => {
     const { store } = clockedStore();
     expect(store.create("https://example.com")).not.toHaveProperty("expiresAt");
