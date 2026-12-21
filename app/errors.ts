@@ -18,6 +18,18 @@ export class LinkNotFoundError extends DevcrewError {
   }
 }
 
+export class LinkExpiredError extends DevcrewError {
+  readonly linkCode: string;
+  /** ISO 8601 timestamp. */
+  readonly expiresAt: string;
+
+  constructor(linkCode: string, expiresAt: string) {
+    super("LINK_EXPIRED", `Link "${linkCode}" expired at ${expiresAt}`);
+    this.linkCode = linkCode;
+    this.expiresAt = expiresAt;
+  }
+}
+
 export class InvalidUrlError extends DevcrewError {
   readonly url: string;
 
