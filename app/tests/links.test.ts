@@ -3,6 +3,7 @@ import {
   CODE_LENGTH,
   DevcrewError,
   InvalidUrlError,
+  LinkExpiredError,
   LinkNotFoundError,
   LinkStore,
   ValidationError,
@@ -120,6 +121,78 @@ describe("LinkStore.resolve", () => {
   });
 });
 
+describe("link expiry", () => {
+  const T0 = new Date("2026-01-01T00:00:00.000Z");
+  const EXPIRES = new Date("2026-01-01T01:00:00.000Z");
+
+  function clockedStore() {
+    let current = T0;
+    const store = new LinkStore({ now: () => current });
+    return { store, setNow: (d: Date) => (current = d) };
+  }
+
+  it("rejects expiresAt in the past and stores nothing", () => {
+    const { store } = clockedStore();
+    const err = captureError(() =>
+      store.create("https://example.com", { expiresAt: new Date("2025-12-31T23:59:59.000Z") }),
+    );
+    expect(err).toBeInstanceOf(ValidationError);
+    expect((err as ValidationError).issues).toEqual(["expiresAt: must be in the future"]);
+    expect(store.list()).toEqual([]);
+  });
+
+  it("rejects expiresAt equal to now", () => {
+    const { store } = clockedStore();
+    expect(() => store.create("https://example.com", { expiresAt: T0 })).toThrow(ValidationError);
+  });
+
+  it("rejects an invalid Date and a non-Date value", () => {
+    const { store } = clockedStore();
+    expect(() => store.create("https://example.com", { expiresAt: new Date("nope") })).toThrow(
+      ValidationError,
+    );
+    const bad = { expiresAt: "2030-01-01" } as unknown as { expiresAt: Date };
+    expect(() => store.create("https://example.com", bad)).toThrow(ValidationError);
+  });
+
+  it("stores expiresAt as ISO 8601 and resolves before it", () => {
+    const { store, setNow } = clockedStore();
+    const link = store.create("https://example.com", { expiresAt: EXPIRES });
+    expect(link.expiresAt).toBe("2026-01-01T01:00:00.000Z");
+    setNow(new Date("2026-01-01T00:59:59.999Z"));
+    expect(store.resolve(link.code)).toEqual(link);
+  });
+
+  it("throws LinkExpiredError once now reaches expiresAt", () => {
+    const { store, setNow } = clockedStore();
+    const link = store.create("https://example.com", { expiresAt: EXPIRES });
+
+    setNow(EXPIRES);
+    const err = captureError(() => store.resolve(link.code));
+    expect(err).toBeInstanceOf(LinkExpiredError);
+    expect(err).toMatchObject({
+      code: "LINK_EXPIRED",
+      linkCode: link.code,
+      expiresAt: "2026-01-01T01:00:00.000Z",
+    });
+
+    setNow(new Date("2026-01-02T00:00:00.000Z"));
+    expect(() => store.resolve(link.code)).toThrow(LinkExpiredError);
+  });
+
+  it("keeps expired links in the store", () => {
+    const { store, setNow } = clockedStore();
+    const link = store.create("https://example.com", { expiresAt: EXPIRES });
+    setNow(EXPIRES);
+    expect(store.list()).toEqual([link]);
+  });
+
+  it("omits expiresAt when not given", () => {
+    const { store } = clockedStore();
+    expect(store.create("https://example.com")).not.toHaveProperty("expiresAt");
+  });
+});
+
 describe("LinkStore.list / delete / clear", () => {
   it("lists links in creation order", () => {
     const store = new LinkStore({ generateCode: sequence("aaaaaaa", "bbbbbbb") });
@@ -185,11 +258,19 @@ describe("module API (default store)", () => {
   it("passes opts through", () => {
     expect(createLink("https://example.com", { code: "Custom1" }).code).toBe("Custom1");
   });
+
+  it("passes expiresAt through", () => {
+    const expiresAt = new Date(Date.now() + 60_000);
+    const link = createLink("https://example.com", { expiresAt });
+    expect(link.expiresAt).toBe(expiresAt.toISOString());
+    expect(resolveLink(link.code)).toEqual(link);
+  });
 });
 
 describe("errors", () => {
   it.each([
     [new LinkNotFoundError("Abc1234"), "LINK_NOT_FOUND", "LinkNotFoundError"],
+    [new LinkExpiredError("Abc1234", "2026-01-01T00:00:00.000Z"), "LINK_EXPIRED", "LinkExpiredError"],
     [new InvalidUrlError("nope"), "INVALID_URL", "InvalidUrlError"],
     [new ValidationError("bad"), "VALIDATION_ERROR", "ValidationError"],
   ])("%s has code %s and name %s", (err, code, name) => {
