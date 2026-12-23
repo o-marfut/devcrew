@@ -15,6 +15,7 @@
 ## Межі
 
 ##- Ніколи не пуш у main і не зливай PR.
+
 - Не змінюй .github/workflows/, .claude/, .env*.
 - Артефакти агентів пиши лише в .devcrew/runs/<N>/ у форматі зі schemas/.
 
