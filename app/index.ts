@@ -8,4 +8,4 @@ export {
   resolveLink,
 } from "./links.js";
 export type { CreateLinkOptions, Link, LinkStoreOptions } from "./links.js";
-export { DevcrewError, InvalidUrlError, LinkNotFoundError, ValidationError } from "./errors.js";
+export { AliasTakenError, DevcrewError, InvalidUrlError, LinkNotFoundError, ValidationError } from "./errors.js";
