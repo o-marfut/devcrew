@@ -65,3 +65,19 @@ GROUP BY failed_step ORDER BY count DESC`,
     .all({ since });
   return { days, ...(totals as object), failedBySteps };
 }
+export function slowestIssues(db: Db, limit = 5, days = 30) {
+  const since = `-${days} days`;
+  return db
+    .prepare(
+      `SELECT issue,
+MAX(iterations) AS maxIterations,
+SUM(iterations) AS totalIterations,
+COUNT(*) AS runs,
+MAX(created_at) AS lastRunAt
+FROM runs WHERE created_at >= datetime('now', @since)
+GROUP BY issue
+ORDER BY maxIterations DESC, totalIterations DESC, runs DESC
+LIMIT @limit`,
+    )
+    .all({ since, limit });
+}

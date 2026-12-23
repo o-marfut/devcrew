@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { listRuns, openDb, recordRun, runStats, type RunRecord } from "../mcp/ledger/db.js";
+import {
+  listRuns,
+  openDb,
+  recordRun,
+  runStats,
+  slowestIssues,
+  type RunRecord,
+} from "../mcp/ledger/db.js";
 const run = (over: Partial<RunRecord> = {}): RunRecord => ({
   issue: "1",
   branch: "devcrew/1-x",
@@ -27,5 +34,16 @@ describe("ledger", () => {
       approveRate: 0.5,
       failedBySteps: [{ step: "test", count: 1 }],
     });
+  });
+  it("повертає issue з найбільшою кількістю ітерацій", () => {
+    const db = openDb(":memory:");
+    recordRun(db, run({ issue: "1", iterations: 0 }));
+    recordRun(db, run({ issue: "2", iterations: 2, verdict: "failed" }));
+    recordRun(db, run({ issue: "2", iterations: 1 }));
+    recordRun(db, run({ issue: "3", iterations: 2 }));
+    expect(slowestIssues(db, 2, 30)).toMatchObject([
+      { issue: "2", maxIterations: 2, totalIterations: 3, runs: 2 },
+      { issue: "3", maxIterations: 2, totalIterations: 2, runs: 1 },
+    ]);
   });
 });
