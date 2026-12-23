@@ -1,4 +1,5 @@
 {
+  "enabledMcpjsonServers": ["devcrew-ledger"],
   "permissions": {
     "allow": [
       "Bash(npm run *)",
@@ -18,7 +19,8 @@
       "Bash(gh issue edit *)",
       "Bash(gh pr create *)",
       "Bash(gh pr view *)",
-      "Bash(gh pr edit *)"
+      "Bash(gh pr edit *)",
+      "mcp__devcrew-ledger"
     ],
     "deny": [
       "Read(./.env*)",
