@@ -116,7 +116,7 @@ describe("LinkStore.resolve", () => {
   });
 
   it("throws ValidationError for a malformed code", () => {
-    expect(() => new LinkStore().resolve("bad")).toThrow(ValidationError);
+    expect(() => new LinkStore().resolve("b@d")).toThrow(ValidationError);
   });
 });
 
