@@ -1,5 +1,4 @@
 {
-  "enabledMcpjsonServers": ["devcrew-ledger"],
   "permissions": {
     "allow": [
       "Bash(npm run *)",
@@ -34,6 +33,9 @@
       "Bash(rm -rf *)"
     ]
   },
+  "enabledMcpjsonServers": [
+    "devcrew-ledger"
+  ],
   "hooks": {
     "PreToolUse": [
       {
@@ -66,5 +68,8 @@
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "github@anthropic-plugin-directory": true
   }
 }
