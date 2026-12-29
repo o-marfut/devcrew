@@ -47,6 +47,7 @@ import { createLink, resolveLink, listLinks, deleteLink, LinkNotFoundError } fro
 
 const link = createLink("https://example.com/docs"); // { code: "aZ3kP9q", url, createdAt }
 createLink("https://example.com", { code: "Custom1" }); // власний код: 7 символів [a-zA-Z0-9]
+createLink("https://example.com", { alias: "my-link" }); // alias: 3–32 символи [a-z0-9-], стає кодом
 
 resolveLink(link.code).url; // "https://example.com/docs"
 listLinks(); // усі посилання в порядку створення
@@ -68,5 +69,6 @@ try {
 | Клас                | `code`             | Коли                                                               |
 | ------------------- | ------------------ | ------------------------------------------------------------------ |
 | `InvalidUrlError`   | `INVALID_URL`      | URL не абсолютний або не http(s)                                   |
-| `ValidationError`   | `VALIDATION_ERROR` | Некоректний код чи опції, код уже зайнятий; деталі в полі `issues` |
+| `ValidationError`   | `VALIDATION_ERROR` | Некоректний код, alias чи опції (зокрема `code` разом з `alias`), код уже зайнятий; деталі в полі `issues` |
+| `AliasTakenError`   | `ALIAS_TAKEN`      | Такий alias уже зайнятий                                           |
 | `LinkNotFoundError` | `LINK_NOT_FOUND`   | Посилання з таким кодом немає                                      |

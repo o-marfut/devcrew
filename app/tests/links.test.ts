@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  AliasTakenError,
   CODE_LENGTH,
   DevcrewError,
   InvalidUrlError,
@@ -116,7 +117,7 @@ describe("LinkStore.resolve", () => {
   });
 
   it("throws ValidationError for a malformed code", () => {
-    expect(() => new LinkStore().resolve("bad")).toThrow(ValidationError);
+    expect(() => new LinkStore().resolve("b@d")).toThrow(ValidationError);
   });
 });
 
@@ -218,3 +219,81 @@ function captureError(fn: () => unknown): unknown {
   }
   throw new Error("Expected function to throw");
 }
+
+describe("alias option", () => {
+  const url = "https://example.com";
+
+  it("taken alias throws AliasTakenError and keeps the first link unchanged", () => {
+    const store = new LinkStore();
+    const first = store.create(url, { alias: "my-link" });
+    const err = captureError(() => store.create("https://other.example.com", { alias: "my-link" }));
+    expect(err).toBeInstanceOf(AliasTakenError);
+    expect(err).toMatchObject({ code: "ALIAS_TAKEN", alias: "my-link" });
+    expect(store.resolve("my-link")).toEqual(first);
+    expect(store.list()).toHaveLength(1);
+  });
+
+  it("taken alias throws AliasTakenError (toThrow class check)", () => {
+    const store = new LinkStore();
+    store.create(url, { alias: "my-link" });
+    expect(() => store.create(url, { alias: "my-link" })).toThrow(AliasTakenError);
+  });
+
+  it.each([
+    ["too short", "ab"],
+    ["33 characters", "a".repeat(33)],
+    ["uppercase", "My-Link"],
+    ["underscore", "my_link"],
+    ["space", "my link"],
+    ["empty string", ""],
+  ])("invalid alias (%s) throws ValidationError", (_name, alias) => {
+    expect(() => new LinkStore().create(url, { alias })).toThrow(ValidationError);
+  });
+
+  it("invalid alias reports an alias issue", () => {
+    const err = captureError(() => new LinkStore().create(url, { alias: "ab" }));
+    expect((err as ValidationError).issues[0]).toMatch(/^alias:/);
+  });
+
+  it("accepts boundary alias lengths 3 and 32", () => {
+    const store = new LinkStore();
+    expect(store.create(url, { alias: "abc" }).code).toBe("abc");
+    expect(store.create(url, { alias: "a".repeat(32) }).code).toBe("a".repeat(32));
+  });
+
+  it("createLink with alias returns a link with code equal to the alias", () => {
+    const link = createLink(url, { alias: "my-link" });
+    expect(link.code).toBe("my-link");
+    expect(resolveLink("my-link")).toEqual(link);
+    deleteLink("my-link");
+  });
+
+  it("without alias the code is still generated", () => {
+    expect(new LinkStore().create(url).code).toMatch(CODE_RE);
+  });
+
+  it("code together with alias throws ValidationError", () => {
+    expect(() => new LinkStore().create(url, { code: "Custom1", alias: "my-link" })).toThrow(
+      ValidationError,
+    );
+  });
+
+  it("alias colliding with an existing 7-char code throws AliasTakenError", () => {
+    const store = new LinkStore();
+    store.create(url, { code: "abcdefg" });
+    expect(() => store.create(url, { alias: "abcdefg" })).toThrow(AliasTakenError);
+  });
+
+  it("alias link can be deleted by alias", () => {
+    const store = new LinkStore();
+    store.create(url, { alias: "my-link" });
+    store.delete("my-link");
+    expect(() => store.resolve("my-link")).toThrow(LinkNotFoundError);
+  });
+
+  it("AliasTakenError extends DevcrewError", () => {
+    const err = new AliasTakenError("x-y");
+    expect(err).toBeInstanceOf(DevcrewError);
+    expect(err.name).toBe("AliasTakenError");
+  });
+});

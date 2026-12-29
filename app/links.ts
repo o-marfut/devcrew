@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 import { z } from "zod";
-import { InvalidUrlError, LinkNotFoundError, ValidationError } from "./errors.js";
+import { AliasTakenError, InvalidUrlError, LinkNotFoundError, ValidationError } from "./errors.js";
 
 export const CODE_LENGTH = 7;
 const CODE_ALPHABET = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
@@ -10,7 +10,14 @@ const urlSchema = z.url({ protocol: /^https?$/ });
 const codeSchema = z
   .string()
   .regex(/^[a-zA-Z0-9]{7}$/, `Code must be ${CODE_LENGTH} characters [a-zA-Z0-9]`);
-const createOptionsSchema = z.strictObject({ code: codeSchema.optional() });
+const aliasSchema = z
+  .string()
+  .regex(/^[a-z0-9-]{3,32}$/, "Alias must be 3-32 characters [a-z0-9-]");
+const createOptionsSchema = z
+  .strictObject({ code: codeSchema.optional(), alias: aliasSchema.optional() })
+  .refine((o) => o.code === undefined || o.alias === undefined, {
+    message: "Pass either code or alias, not both",
+  });
 
 export interface Link {
   readonly code: string;
@@ -22,6 +29,8 @@ export interface Link {
 export interface CreateLinkOptions {
   /** Custom code instead of a generated one. */
   code?: string;
+  /** Custom human-readable code, 3-32 characters [a-z0-9-]. Cannot be combined with `code`. */
+  alias?: string;
 }
 
 export interface LinkStoreOptions {
@@ -46,7 +55,7 @@ function issuesOf(error: z.ZodError): string[] {
 }
 
 function parseCode(code: unknown): string {
-  const result = codeSchema.safeParse(code);
+  const result = codeSchema.or(aliasSchema).safeParse(code);
   if (!result.success) {
     throw new ValidationError("Invalid link code", issuesOf(result.error), {
       cause: result.error,
@@ -79,7 +88,12 @@ export class LinkStore {
       });
     }
 
-    const code = optsResult.data.code ?? this.#uniqueCode();
+    const alias = optsResult.data.alias;
+    if (alias !== undefined && this.#links.has(alias)) {
+      throw new AliasTakenError(alias);
+    }
+
+    const code = alias ?? optsResult.data.code ?? this.#uniqueCode();
     if (this.#links.has(code)) {
       throw new ValidationError(`Code "${code}" is already in use`, [`code: already in use`]);
     }

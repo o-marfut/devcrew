@@ -35,3 +35,12 @@ export class ValidationError extends DevcrewError {
     this.issues = issues;
   }
 }
+
+export class AliasTakenError extends DevcrewError {
+  readonly alias: string;
+
+  constructor(alias: string) {
+    super("ALIAS_TAKEN", `Alias "${alias}" is already taken`);
+    this.alias = alias;
+  }
+}
